@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Redline Rally</title>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#9bcfce;font-family:system-ui,-apple-system,sans-serif;touch-action:none}canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 5px #000}
+#brand{position:absolute;left:24px;top:18px;font-size:17px;font-weight:900;letter-spacing:2px}.brandDot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff493e;margin-right:7px;box-shadow:0 0 12px #ff493e}
+#speed{position:absolute;right:28px;top:20px;text-align:right}.num{font-size:44px;font-weight:900;line-height:.9}.unit{font-size:12px;letter-spacing:2px;opacity:.8}
+#lap{position:absolute;left:25px;bottom:24px;font-size:13px;font-weight:800;letter-spacing:1px}.bar{width:170px;height:5px;border-radius:6px;background:rgba(255,255,255,.35);margin-top:8px;overflow:hidden}.fill{height:100%;width:0;background:#ff493e}
+#joystick{position:absolute;left:32px;bottom:82px;width:118px;height:118px;border-radius:50%;border:2px solid rgba(255,255,255,.18);background:rgba(12,26,36,.16);pointer-events:auto;backdrop-filter:blur(3px);display:none}
+#knob{position:absolute;width:54px;height:54px;left:32px;top:32px;border-radius:50%;background:rgba(255,255,255,.82);border:1px solid white;box-shadow:0 5px 18px rgba(0,0,0,.25)}
+@media(pointer:coarse),(max-width:900px){#joystick{display:block}}
+@media(max-width:600px){#brand{left:15px;top:13px}.brandText{display:none}#speed{right:14px;top:13px}.num{font-size:34px}#lap{left:14px;bottom:14px}.bar{width:130px}#joystick{left:18px;bottom:54px;width:104px;height:104px}#knob{width:48px;height:48px;left:28px;top:28px}}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div id="brand"><span class="brandDot"></span><span class="brandText">REDLINE RALLY</span></div><div id="speed"><div class="num" id="speedNum">72</div><div class="unit">KM/H</div></div><div id="lap">DISTANCE<div class="bar"><div class="fill" id="progress"></div></div></div><div id="joystick"><div id="knob"></div></div></div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');let W,H,DPR;
+const WORLD=1200,ROAD={cx:600,cy:600,r:330};let car={x:600,y:890,a:-Math.PI/2,vy:0,vx:0,speed:2.1,steer:0};
+let keys={},touchX=0,started=false;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+addEventListener('keydown',e=>{keys[e.key.toLower]=true;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))e.preventeDefault()});addEventListener('keyup',e=>keys[e.key.toLower]=false);
+const joy=document.getElementById('joystick'),knob=document.getElementById('knob');let active=false;
+function setJoy(e){const r=joy.getBoundingClientRect(),p=e.touches?e.touches[0]:e,x=p.clientX-(r.left+r.width/2),y=p.clientY-(r.top+r.height/2),max=r.width*.31,len=Math.hypot(x,y)||1,s=Math.min(max,len);touchX=x/len*s;knob.style.transform=`translate(${touchX}px,${y/len*s}px)`}
+joy.addEventListener('pointerdown',e=>{active=true;joy.setPointerCapture(e.pointerId);setJoy(e)});joy.addEventListener('pointermove',e=>active&&setJoy(e));function endJoy(){active=false;touchX=0;knob.style.transform=''}joy.addEventListener('pointerup',endJoy);joy.addEventListener('pointercancel',endJoy);
+const rand=(s)=>{let x=Math.sin(s*999)*43758.5453;return x-Math.floor(x)};
+const decor=[];for(let i=0;i<54;i++){let a=i/54*Math.PI*2,r=rand(i+2)*260+385,s=rand(i+8);decor.push({a,r,type:s>.76?'pine':s>.52?'rock':s>.28?'tree':'bush',sc:.65+rand(i+20)*1.15})}
+function project(wx,wy){let dx=wx-car.x,dy=wy-car.y;let ca=Math.cos(-car.a),sa=Math.sin(-car.a);let rx=dx*ca-dy*sa,ry=dx*sa+dy*ca;let scale=Math.max(.55,1.15-ry/1700);return {x:W/2+rx*scale,y:H*.57+ry*.58*scale,s:scale}}
+function poly(points,fill,stroke){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}}
+function road(){// grass
+ctx.fillStyle='#78aa63';ctx.fillRect(0,0,W,H);
+// 1200x1200 world edge and road, constructed as a giant closed oval track
+ctx.save();ctx.translate(W/2,H*.57);ctx.rotate(-car.a-Math.PI/2);let rel=project(car.x,car.y);ctx.restore();
+ctx.fillStyle='#e6ddd0';ctx.beginPath();ctx.ellipse(W/2,H*.57, Math.min(W*.52,H*.62),Math.min(H*.48,W*.38),0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='#34383a';ctx.beginPath();ctx.ellipse(W/2,H*.57,Math.min(W*.42,H*.51),Math.min(H*.39,W*.31),0,0,Math.PI*2);ctx.fill();
+ctx.strokeStyle='#f1e6bc';ctx.lineWidth=3;ctx.setLineDash([18,24]);ctx.beginPath();ctx.ellipse(W/2,H*.57,Math.min(W*.42,H*.51)*.72,Math.min(H*.39,W*.31)*.72,0,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+// subtle asphalt texture
+ctx.globalAlpha=.12;ctx.fillStyle='#fff';for(let i=0;i<35;i++){ctx.fillRect((i*83)%W,(i*47)%H,rand(i)*18+3,1)}ctx.globalAlpha=1;
+}
+function drawDecor(d){let wx=ROAD.cx+Math.cos(d.a)*d.r,wy=ROAD.cy+Math.sin(d.a)*d.r,p=project(wx,wy);if(p.x<-100||p.x>W+100||p.y<-100||p.y>H+100)return;let z=p.s*d.sc;ctx.save();ctx.translate(p.x,p.y);
+if(d.type==='pine'){ctx.fillStyle='#3a4038';ctx.beginPath();ctx.moveTo(0,-68*z);ctx.lineTo(-23*z,-13*z);ctx.lineTo(23*z,-13*z);ctx.fill();ctx.fillStyle='#5f7f4d';for(let k=0;k<3;k++){ctx.beginPath();ctx.moveTo(0,-(84-k*18)*z);ctx.lineTo(-(31-k*4)*z,-(30-k*18)*z);ctx.lineTo((31-k*4)*z,-(30-k*18)*z);ctx.fill()}ctx.fillStyle='#4f3927';ctx.fillRect(-4*z,-14*z,8*z,18*z)}
+else if(d.type==='rock'){ctx.fillStyle='#777c72';ctx.beginPath();ctx.moveTo(-25*z,2*z);ctx.lineTo(-18*z,-26*z);ctx.lineTo(6*z,-33*z);ctx.lineTo(28*z,-12*z);ctx.lineTo(22*z,5*z);ctx.fill();ctx.fillStyle='#95988e';ctx.beginPath();ctx.moveTo(-18*z,-26*z);ctx.lineTo(6*z,-33*z);ctx.lineTo(3*z,-16*z);ctx.fill()}
+else if(d.type==='tree'){ctx.fillStyle='#4a3727';ctx.fillRect(-5*z,-30*z,10*z,32*z);ctx.fillStyle='#4f7443';ctx.beginPath();ctx.arc(0,-48*z,25*z,0,7);ctx.fill();ctx.fillStyle='#668b55';ctx.beginPath();ctx.arc(-12*z,-57*z,15*z,0,7);ctx.fill()}
+else{ctx.fillStyle='#6e943f';ctx.beginPath();ctx.ellipse(0,-8*z,31*z,15*z,0,0,7);ctx.fill();ctx.fillStyle='#8daf52';ctx.beginPath();ctx.ellipse(-10*z,-15*z,16*z,9*z,0,0,7);ctx.fill()}ctx.restore()}
+function drawCar(){ctx.save();ctx.translate(W/2,H*.64);let lean=car.steer*.12;ctx.rotate(lean);let s=Math.min(W,H)/800;ctx.scale(s,s);
+ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(0,24,31,12,0,0,7);ctx.fill();
+// wheels
+ctx.fillStyle='#151719';for(let x of [-27,27]){ctx.fillRect(x-7,-15,14,25);ctx.fillRect(x-7,23,14,25)}
+// chassis
+ctx.fillStyle='#b71918';ctx.beginPath();ctx.moveTo(-29,-31);ctx.lineTo(-34,24);ctx.lineTo(-25,40);ctx.lineTo(25,40);ctx.lineTo(34,24);ctx.lineTo(29,-31);ctx.quadraticCurveTo(0,-48, -29,-31);ctx.fill();ctx.fillStyle='#ed3028';ctx.beginPath();ctx.moveTo(-27,-29);ctx.lineTo(-31,17);ctx.quadraticCurveTo(0,26,31,17);ctx.lineTo(27,-29);ctx.quadraticCurveTo(0,-43,-27,-29);ctx.fill();
+// windows / hood
+ctx.fillStyle='#17212a';ctx.beginPath();ctx.moveTo(-21,-20);ctx.lineTo(-17,-33);ctx.quadraticCurveTo(0,-41,17,-33);ctx.lineTo(21,-20);ctx.quadraticCurveTo(0,-12,-21,-20);ctx.fill();ctx.fillStyle='#9ad2df';ctx.globalAlpha=.55;ctx.beginPath();ctx.moveTo(-15,-22);ctx.lineTo(-13,-31);ctx.quadraticCurveTo(0,-36,13,-31);ctx.lineTo(15,-22);ctx.quadraticCurveTo(0,-17,-15,-22);ctx.fill();ctx.globalAlpha=1;
+ctx.fillStyle='#ff4a3e';ctx.fillRect(-16,-5,32,15);ctx.fillStyle='#fff';ctx.fillRect(-22,32,10,5);ctx.fillRect(12,32,10,5);ctx.restore()}
+function update(){let steer=(keys['a']||keys['arrowleft']?-1:0)+(keys['d']||keys['arrowright']?1:0)+touchX/30;steer=Math.max(-1,Math.min(1,steer));car.steer+=(steer-car.steer)*.12;
+let gas=keys['w']||keys['arrowup']||keys[' ']||started?1:.35;let brake=keys['s']||keys['arrowdown'];if(brake)gas=.55;
+car.speed+=(gas-car.speed*.55)*.018;if(car.speed>3.2)car.speed-=.02;
+car.a+=car.steer*.018*car.speed*.9;
+car.x+=Math.cos(car.a)*car.speed;car.y+=Math.sin(car.a)*car.speed;
+car.x=Math.max(70,Math.min(1130,car.x));car.y=Math.max(70,Math.min(1130,car.y));
+let km=Math.round(38+car.speed*29);document.getElementById('speedNum').textContent=km;document.getElementById('progress').style.width=(Math.abs(car.y-890)/820*100)+'%';}
+canvas.addEventListener('pointerdown',()=>started=true);
+function loop(){update();road();decor.sort((a,b)=>project(600+a.r*Math.cos(a.a),600+a.r*Math.sin(a.a)).y-project(600+b.r*Math.cos(b.a),600+b.r*Math.sin(b.a)).y);for(const d of decor)drawDecor(d);drawCar();requestAnimationFrame(loop)}loop();
+</script></body></html>
